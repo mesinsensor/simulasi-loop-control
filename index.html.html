@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi 1 Loop Control Lengkap: Multi-Sensor & Multi-Aktuator</title>
+<style>
+  :root {
+    --navy: #0f2942;
+    --teal: #008080;
+    --orange: #f26419;
+    --blue: #1e6091;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #f59e0b;
+    --purple: #7c3aed;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  header {
+    background: var(--navy); color: #fff; padding: 14px 24px;
+    border-bottom: 4px solid var(--orange);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 0.3px; }
+  header p { margin: 2px 0 0; font-size: 0.84rem; color: #cbd5e1; }
+  .badge { background: var(--orange); padding: 6px 12px; border-radius: 6px; font-weight: 800; font-size: 0.78rem; }
+
+  .container {
+    max-width: 1380px; margin: 16px auto; padding: 0 16px;
+    display: grid; grid-template-columns: 330px 1fr; gap: 16px;
+  }
+  @media (max-width: 1040px) { .container { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--card); border-radius: 12px; padding: 15px;
+    box-shadow: 0 2px 8px rgba(15,41,66,0.08); border: 1px solid #cbd5e1;
+  }
+  .panel h2 {
+    margin: 0 0 9px; font-size: 0.93rem; color: var(--navy);
+    border-left: 4px solid var(--orange); padding-left: 9px;
+  }
+  .control-group { margin-bottom: 11px; }
+  .control-group label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+  select, button {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #cbd5e1;
+    font-size: 0.85rem; background: #fff; color: var(--text); cursor: pointer;
+  }
+  select:focus { outline: 2px solid var(--blue); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .toggle-btn { font-weight: 700; transition: all 0.15s; font-size: 0.8rem; }
+  .toggle-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .toggle-btn.active-orange { background: var(--orange); color: #fff; border-color: var(--orange); }
+
+  .slider-wrap { background: #f8fafc; padding: 9px; border-radius: 8px; border: 1px solid #e2e8f0; }
+  input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+  .slider-val { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; margin-top: 3px; }
+
+  .auto-btn {
+    margin-top: 8px; background: var(--teal); color: #fff; border: none; font-weight: 700;
+  }
+  .auto-btn.running { background: var(--red); }
+
+  .canvas-card { display: flex; flex-direction: column; gap: 12px; }
+  svg { width: 100%; height: auto; background: #ffffff; border-radius: 10px; border: 1px solid #cbd5e1; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 820px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+  .metric-box {
+    background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; text-align: center;
+  }
+  .metric-title { font-size: 0.71rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+  .metric-value { font-size: 1.05rem; font-weight: 800; margin-top: 3px; color: var(--navy); }
+  .led-dot {
+    display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle;
+    background: #94a3b8;
+  }
+  .led-green { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .led-amber { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+
+  .diag-banner {
+    padding: 11px 15px; border-radius: 8px; font-size: 0.87rem; font-weight: 600;
+    background: #eff6ff; border-left: 5px solid var(--blue); color: var(--navy);
+  }
+  .diag-banner.warn { background: #fff7ed; border-left-color: var(--orange); color: #9a3412; }
+  .diag-banner.err { background: #fef2f2; border-left-color: var(--red); color: #991b1b; }
+
+  @keyframes flowForward { to { stroke-dashoffset: -24; } }
+  .current-flow { stroke-dasharray: 8 4; animation: flowForward 0.55s linear infinite; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>SIMULASI 1 LOOP CONTROL: MULTI-SENSOR → PLC → MULTI-AKTUATOR</h1>
+    <p>Pilih Berbagai Aktuator Industri: Silinder Pneumatik • Motor AC / Conveyor • Servo Motor • Solenoid Process Valve</p>
+  </div>
+  <div class="badge">MULTI-ACTUATOR CLOSED LOOP</div>
+</header>
+
+<div class="container">
+  <!-- PANEL KONTROL -->
+  <div class="panel">
+    <h2>1. Sensor Input & Objek</h2>
+    <div class="control-group">
+      <label>Jenis Sensor Input</label>
+      <select id="sensorType">
+        <option value="inductive">Proximity Induktif (Sn = 18 mm)</option>
+        <option value="capacitive">Proximity Kapasitif (Sn = 35 mm)</option>
+        <option value="photoelectric">Photoelectric Diffuse (Sn = 100 mm)</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>Material Objek Target</label>
+      <select id="targetMaterial">
+        <option value="metal">Kaleng / Plat Logam</option>
+        <option value="plastic">Botol Plastik</option>
+        <option value="liquid">Tangki Berisi Cairan</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>Jarak Objek ke Sensor</label>
+      <div class="slider-wrap">
+        <input type="range" id="distanceSlider" min="1" max="150" value="65">
+        <div class="slider-val">
+          <span>1 mm</span>
+          <span id="distLabel" style="color:var(--blue);">65 mm</span>
+          <span>150 mm</span>
+        </div>
+        <button id="autoMoveBtn" class="auto-btn">▶ Jalankan Objek Otomatis</button>
+      </div>
+    </div>
+
+    <h2>2. Pilihan Aktuator & Driver</h2>
+    <div class="control-group">
+      <label>Jenis Aktuator yang Dikendalikan</label>
+      <select id="actuatorType">
+        <option value="cylinder">1. Silinder Pneumatik (via Solenoid Valve 5/2)</option>
+        <option value="motor">2. Motor AC 3-Phase / Conveyor (via Contactor/VFD)</option>
+        <option value="servo">3. Servo Motor Positioning (via Servo Drive Pulse)</option>
+        <option value="valve">4. Process Control Valve (Filling / CIP Fluid)</option>
+        <option value="alarm">5. Stack Light & Buzzer Alarm (Andon Tower)</option>
+      </select>
+    </div>
+
+    <h2>3. Wiring & Logika PLC</h2>
+    <div class="control-group">
+      <label>Tipe Output & Kontak Sensor</label>
+      <div class="btn-row" style="margin-bottom:6px;">
+        <button id="btnPNP" class="toggle-btn active">PNP (+24V)</button>
+        <button id="btnNPN" class="toggle-btn">NPN (0V)</button>
+      </div>
+      <div class="btn-row">
+        <button id="btnNO" class="toggle-btn active-orange">NO</button>
+        <button id="btnNC" class="toggle-btn">NC</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>Logika Program PLC</label>
+      <select id="plcProgram">
+        <option value="direct">Normal Run (Objek Terdeteksi ➔ Aktuator ON)</option>
+        <option value="safety">Safety Interlock NC (Objek/Putus ➔ Aktuator STOP)</option>
+      </select>
+    </div>
+
+    <h2>4. Simulasi Gangguan (Troubleshooting)</h2>
+    <div class="control-group" style="margin-bottom:0;">
+      <label>Skenario Kerusakan Lapangan</label>
+      <select id="faultMode">
+        <option value="none">Normal (Semua Loop Sehat)</option>
+        <option value="wire_black">Kabel Signal Sensor (Hitam) Putus</option>
+        <option value="dirty_lens">Lensa / Kepala Sensor Kotor (Stuck ON)</option>
+        <option value="out_open">Kabel Output PLC (Q0.0) ke Driver Putus</option>
+        <option value="act_fault">Gangguan Energi Aktuator (Angin 0 Bar / Overload)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- AREA VISUALISASI 1 LOOP LENGKAP -->
+  <div class="panel canvas-card">
+    <svg viewBox="0 0 980 440" id="simSvg">
+      <defs>
+        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f1f5f9" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect width="980" height="440" fill="url(#grid)" />
+
+      <!-- ================= BLOK 1: FIELD SENSOR & OBJECT ================= -->
+      <rect x="14" y="14" width="285" height="258" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="26" y="34" font-size="11.5" font-weight="bold" fill="#0f2942">1. INPUT: FIELD SENSOR</text>
+
+      <!-- Sensor Body -->
+      <rect x="28" y="96" width="92" height="40" rx="4" fill="#64748b" stroke="#0f2942" stroke-width="2"/>
+      <rect x="120" y="96" width="16" height="40" rx="2" id="sensorHead" fill="#1e6091"/>
+      <text x="74" y="120" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle" id="sensorLabel">INDUKTIF</text>
+
+      <!-- LEDs -->
+      <circle cx="46" cy="86" r="5.5" id="svgLedPwr" fill="#22c55e"/>
+      <text x="46" y="75" font-size="8.5" font-weight="bold" fill="#334155" text-anchor="middle">PWR</text>
+      <circle cx="70" cy="86" r="5.5" id="svgLedOut" fill="#94a3b8"/>
+      <text x="70" y="75" font-size="8.5" font-weight="bold" fill="#334155" text-anchor="middle">OUT</text>
+
+      <!-- Dirty overlay -->
+      <ellipse cx="139" cy="116" rx="5" ry="20" id="dirtyOverlay" fill="#78350f" opacity="0"/>
+
+      <!-- Wave / Beam -->
+      <path id="sensingWave" d="M 138 98 Q 173 116 138 134" fill="none" stroke="#f26419" stroke-width="2.5" stroke-dasharray="4 3"/>
+      <line id="lightBeam" x1="136" y1="116" x2="270" y2="116" stroke="#ef4444" stroke-width="3" stroke-dasharray="6 4" opacity="0"/>
+
+      <!-- Target Object -->
+      <g id="targetGroup" transform="translate(210, 86)">
+        <rect x="0" y="0" width="40" height="60" rx="5" id="targetRect" fill="#475569" stroke="#0f2942" stroke-width="2"/>
+        <text x="20" y="34" font-size="9" font-weight="bold" fill="#fff" text-anchor="middle" id="targetText">LOGAM</text>
+      </g>
+
+      <!-- Distance Line -->
+      <line x1="136" y1="165" x2="210" y2="165" id="distLine" stroke="#0f2942" stroke-width="1.5"/>
+      <text x="173" y="182" font-size="10" font-weight="bold" fill="#1e6091" text-anchor="middle" id="svgDistText">65 mm</text>
+
+      <!-- Internal Wiring Mini Box -->
+      <rect x="26" y="196" width="260" height="62" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+      <text x="156" y="213" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="sensorWiringSummary">3-Wire DC 24V • PNP • NO</text>
+      <text x="156" y="230" font-size="9" fill="#334155" text-anchor="middle">BN (+24V)  |  BU (0V)  |  BK (Signal Out)</text>
+      <text x="156" y="247" font-size="9.5" font-weight="bold" fill="#008080" text-anchor="middle" id="meterMini">Multimeter Kabel Hitam: 0.0 V DC</text>
+
+      <!-- ================= BLOK 2: PLC CONTROLLER ================= -->
+      <rect x="322" y="14" width="302" height="258" rx="10" fill="#ffffff" stroke="#0f2942" stroke-width="2"/>
+      <rect x="322" y="14" width="302" height="32" rx="8" fill="#0f2942"/>
+      <text x="473" y="34" font-size="11.5" font-weight="bold" fill="#fff" text-anchor="middle">2. PROSES: PLC CPU & LADDER LOGIC</text>
+
+      <!-- Input Terminal I0.0 -->
+      <rect x="336" y="60" width="76" height="58" rx="6" id="plcInBox" fill="#e2e8f0" stroke="#0f2942" stroke-width="1.5"/>
+      <text x="374" y="81" font-size="10" font-weight="bold" fill="#0f2942" text-anchor="middle">INPUT I0.0</text>
+      <text x="374" y="102" font-size="12.5" font-weight="bold" fill="#64748b" text-anchor="middle" id="plcInState">0 (OFF)</text>
+
+      <!-- Output Terminal Q0.0 -->
+      <rect x="534" y="60" width="76" height="58" rx="6" id="plcOutBox" fill="#e2e8f0" stroke="#0f2942" stroke-width="1.5"/>
+      <text x="572" y="81" font-size="10" font-weight="bold" fill="#0f2942" text-anchor="middle">OUTPUT Q0.0</text>
+      <text x="572" y="102" font-size="12.5" font-weight="bold" fill="#64748b" text-anchor="middle" id="plcOutState">0 (OFF)</text>
+
+      <!-- Ladder Diagram Screen -->
+      <rect x="336" y="132" width="274" height="126" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+      <text x="348" y="150" font-size="9.5" font-weight="bold" fill="#fde047">LADDER LOGIC MONITOR (RUN)</text>
+      <line x1="356" y1="164" x2="356" y2="244" stroke="#94a3b8" stroke-width="2.5"/>
+      <line x1="590" y1="164" x2="590" y2="244" stroke="#94a3b8" stroke-width="2.5"/>
+      <line x1="356" y1="202" x2="424" y2="202" id="rungLeft" stroke="#64748b" stroke-width="2.5"/>
+      <line x1="458" y1="202" x2="528" y2="202" id="rungMid" stroke="#64748b" stroke-width="2.5"/>
+      <line x1="558" y1="202" x2="590" y2="202" id="rungRight" stroke="#64748b" stroke-width="2.5"/>
+      <line x1="424" y1="188" x2="424" y2="216" id="ladC1" stroke="#94a3b8" stroke-width="3"/>
+      <line x1="458" y1="188" x2="458" y2="216" id="ladC2" stroke="#94a3b8" stroke-width="3"/>
+      <text x="441" y="180" font-size="10" font-weight="bold" fill="#e2e8f0" text-anchor="middle">I0.0</text>
+      <text x="441" y="234" font-size="8.5" fill="#94a3b8" text-anchor="middle" id="ladContactType">Normally Open</text>
+      <circle cx="543" cy="202" r="14" fill="none" id="ladCoil" stroke="#94a3b8" stroke-width="3"/>
+      <text x="543" y="180" font-size="10" font-weight="bold" fill="#e2e8f0" text-anchor="middle">Q0.0</text>
+      <text x="543" y="234" font-size="8.5" fill="#94a3b8" text-anchor="middle" id="ladCoilLabel">Solenoid Y1</text>
+
+      <!-- ================= BLOK 3: MULTI-ACTUATOR VISUALIZER ================= -->
+      <rect x="646" y="14" width="320" height="258" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="660" y="34" font-size="11.5" font-weight="bold" fill="#0f2942" id="actHeaderTitle">3. OUTPUT: SILINDER PNEUMATIK</text>
+
+      <!-- DRIVER / INTERFACE MODULE (Left side of Block 3) -->
+      <rect x="660" y="54" width="88" height="74" rx="6" id="driverBox" fill="#475569" stroke="#0f2942" stroke-width="2"/>
+      <text x="704" y="76" font-size="9.5" font-weight="bold" fill="#fff" text-anchor="middle" id="driverTitle">SOLENOID Y1</text>
+      <text x="704" y="93" font-size="8.5" fill="#e2e8f0" text-anchor="middle" id="driverSub">Valve 5/2</text>
+      <text x="704" y="114" font-size="9" font-weight="bold" fill="#fde047" text-anchor="middle" id="driverState">OFF (0V)</text>
+
+      <!-- Link line between Driver & Actuator -->
+      <line x1="748" y1="91" x2="786" y2="91" id="driverLink" stroke="#94a3b8" stroke-width="4"/>
+      <text x="767" y="80" font-size="8" font-weight="bold" fill="#008080" text-anchor="middle" id="energyBadge">6 Bar</text>
+
+      <!-- ACTUATOR GRAPHIC 1: PNEUMATIC CYLINDER -->
+      <g id="gfxCylinder">
+        <rect x="786" y="66" width="95" height="50" rx="4" fill="#cbd5e1" stroke="#0f2942" stroke-width="2"/>
+        <g id="pistonGroup" transform="translate(0, 0)">
+          <rect x="792" y="70" width="16" height="42" fill="#f26419" stroke="#0f2942" stroke-width="1.5"/>
+          <rect x="808" y="86" width="80" height="10" fill="#64748b" stroke="#0f2942" stroke-width="1.2"/>
+          <rect x="888" y="75" width="11" height="32" rx="2" fill="#0f2942"/>
+        </g>
+        <text x="865" y="135" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="cylStateTxt">POSISI: RETRACT (0 mm)</text>
+      </g>
+
+      <!-- ACTUATOR GRAPHIC 2: AC MOTOR / CONVEYOR -->
+      <g id="gfxMotor" style="display:none;">
+        <rect x="788" y="62" width="76" height="58" rx="8" fill="#1e6091" stroke="#0f2942" stroke-width="2"/>
+        <text x="826" y="86" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">MOTOR</text>
+        <text x="826" y="102" font-size="9" fill="#fde047" text-anchor="middle">3-PHASE</text>
+        <!-- Rotating Shaft & Rotor Wheel -->
+        <line x1="864" y1="91" x2="892" y2="91" stroke="#334155" stroke-width="6"/>
+        <g id="motorRotor" transform="translate(914, 91)">
+          <circle cx="0" cy="0" r="24" fill="#e2e8f0" stroke="#0f2942" stroke-width="2.5"/>
+          <line x1="-22" y1="0" x2="22" y2="0" stroke="#f26419" stroke-width="3.5"/>
+          <line x1="0" y1="-22" x2="0" y2="22" stroke="#0f2942" stroke-width="3.5"/>
+          <circle cx="0" cy="0" r="5" fill="#0f2942"/>
+        </g>
+        <text x="865" y="135" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="motorRpmTxt">KECEPATAN: 0 RPM (STOP)</text>
+      </g>
+
+      <!-- ACTUATOR GRAPHIC 3: SERVO MOTOR POSITIONING -->
+      <g id="gfxServo" style="display:none;">
+        <rect x="788" y="64" width="72" height="54" rx="5" fill="#0f2942" stroke="#7c3aed" stroke-width="2"/>
+        <text x="824" y="87" font-size="9.5" font-weight="bold" fill="#fff" text-anchor="middle">SERVO</text>
+        <text x="824" y="103" font-size="8.5" fill="#c4b5fd" text-anchor="middle">ENCODER</text>
+        <!-- Servo Dial & Arm -->
+        <g transform="translate(912, 91)">
+          <circle cx="0" cy="0" r="26" fill="#f3e8ff" stroke="#7c3aed" stroke-width="2"/>
+          <text x="0" y="-15" font-size="7.5" font-weight="bold" fill="#475569" text-anchor="middle">0°</text>
+          <text x="17" y="3" font-size="7.5" font-weight="bold" fill="#7c3aed" text-anchor="middle">90°</text>
+          <g id="servoArm" transform="rotate(0)">
+            <rect x="-4" y="-22" width="8" height="24" rx="3" fill="#f26419" stroke="#0f2942" stroke-width="1.2"/>
+            <circle cx="0" cy="0" r="5" fill="#0f2942"/>
+          </g>
+        </g>
+        <text x="865" y="135" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="servoDegTxt">SUDUT SERVO: 0.0° (HOME)</text>
+      </g>
+
+      <!-- ACTUATOR GRAPHIC 4: PROCESS CONTROL VALVE -->
+      <g id="gfxValve" style="display:none;">
+        <!-- Pipe -->
+        <rect x="786" y="84" width="156" height="16" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+        <rect x="786" y="86" width="156" height="12" id="pipeFluid" fill="#94a3b8"/>
+        <!-- Valve Body -->
+        <polygon points="846,74 882,110 882,74 846,110" fill="#008080" stroke="#0f2942" stroke-width="1.5"/>
+        <rect x="854" y="54" width="20" height="16" rx="2" id="valveCap" fill="#dc2626"/>
+        <line x1="864" y1="70" x2="864" y2="92" stroke="#0f2942" stroke-width="2.5"/>
+        <text x="865" y="135" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="valveStateTxt">VALVE: CLOSED (0% FLOW)</text>
+      </g>
+
+      <!-- ACTUATOR GRAPHIC 5: STACK LIGHT & BUZZER ALARM -->
+      <g id="gfxAlarm" style="display:none;">
+        <rect x="844" y="52" width="36" height="66" rx="6" fill="#1e293b" stroke="#0f2942" stroke-width="2"/>
+        <circle cx="862" cy="68" r="10" id="towerRed" fill="#475569"/>
+        <circle cx="862" cy="96" r="10" id="towerGreen" fill="#22c55e"/>
+        <path d="M 890 62 Q 904 68 890 74 M 898 56 Q 918 68 898 80" id="buzzerWaves" fill="none" stroke="#dc2626" stroke-width="2.5" opacity="0"/>
+        <text x="865" y="135" font-size="9.5" font-weight="bold" fill="#0f2942" text-anchor="middle" id="alarmStateTxt">ANDON: HIJAU (NORMAL)</text>
+      </g>
+
+      <!-- Action Effect Card inside Block 3 -->
+      <rect x="660" y="152" width="292" height="106" rx="8" id="actionCard" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="806" y="176" font-size="10" font-weight="bold" fill="#0f2942" text-anchor="middle">RESPON AKTUATOR DI MESIN</text>
+      <text x="806" y="201" font-size="11.5" font-weight="bold" fill="#64748b" text-anchor="middle" id="actionTitle">STANDBY / MENUNGGU</text>
+      <text x="806" y="224" font-size="9.2" fill="#475569" text-anchor="middle" id="actionDesc">Belum ada perintah aktif dari PLC Output Q0.0</text>
+      <text x="806" y="243" font-size="9" font-weight="bold" fill="#008080" text-anchor="middle" id="actionFeedback">Feedback Status: Siap Operasi</text>
+
+      <!-- ================= WIRING LOOPS ANTAR BLOK (BAWAH) ================= -->
+      <rect x="14" y="286" width="952" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="28" y="306" font-size="11" font-weight="bold" fill="#0f2942">LOOP KABEL KONTROL 24V DC (INPUT LOOP & OUTPUT LOOP)</text>
+
+      <!-- PSU 24V -->
+      <rect x="28" y="320" width="84" height="86" rx="6" fill="#0f2942"/>
+      <text x="70" y="354" font-size="10.5" font-weight="bold" fill="#fff" text-anchor="middle">PSU</text>
+      <text x="70" y="372" font-size="12" font-weight="bold" fill="#fde047" text-anchor="middle">24V DC</text>
+
+      <!-- +24V & 0V Bus -->
+      <line x1="112" y1="336" x2="945" y2="336" stroke="#dc2626" stroke-width="3"/>
+      <text x="520" y="328" font-size="9.5" font-weight="bold" fill="#dc2626">+24V DC SUPPLY BUS</text>
+      <line x1="112" y1="400" x2="945" y2="400" stroke="#1e6091" stroke-width="3"/>
+      <text x="520" y="415" font-size="9.5" font-weight="bold" fill="#1e6091">0V / GND COMMON BUS</text>
+
+      <!-- Input Loop Wire: Sensor -> PLC I0.0 -->
+      <polyline points="205,258 205,368 374,368 374,118" fill="none" stroke="#0f172a" stroke-width="3"/>
+      <text x="290" y="360" font-size="9.5" font-weight="bold" fill="#0f172a" text-anchor="middle">Kabel Signal Input (BK)</text>
+      <polyline points="" id="animInputLoop" fill="none" stroke="#f59e0b" stroke-width="4.5" opacity="0"/>
+
+      <!-- Break marker Input -->
+      <g id="breakInMark" opacity="0" transform="translate(290, 368)">
+        <line x1="-9" y1="-9" x2="9" y2="9" stroke="#dc2626" stroke-width="4"/>
+        <line x1="9" y1="-9" x2="-9" y2="9" stroke="#dc2626" stroke-width="4"/>
+        <text x="0" y="21" font-size="9.5" font-weight="bold" fill="#dc2626" text-anchor="middle">PUTUS!</text>
+      </g>
+
+      <!-- Output Loop Wire: PLC Q0.0 -> Actuator Driver -->
+      <polyline points="572,118 572,368 704,368 704,128" fill="none" stroke="#008080" stroke-width="3"/>
+      <text x="638" y="360" font-size="9.5" font-weight="bold" fill="#008080" text-anchor="middle">Kabel Output (Q0.0)</text>
+      <polyline points="" id="animOutputLoop" fill="none" stroke="#22c55e" stroke-width="4.5" opacity="0"/>
+
+      <!-- Break marker Output -->
+      <g id="breakOutMark" opacity="0" transform="translate(638, 368)">
+        <line x1="-9" y1="-9" x2="9" y2="9" stroke="#dc2626" stroke-width="4"/>
+        <line x1="9" y1="-9" x2="-9" y2="9" stroke="#dc2626" stroke-width="4"/>
+        <text x="0" y="21" font-size="9.5" font-weight="bold" fill="#dc2626" text-anchor="middle">PUTUS!</text>
+      </g>
+    </svg>
+
+    <!-- METRIK STATUS 1 LOOP -->
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div class="metric-title">1. Sensor Output</div>
+        <div class="metric-value"><span class="led-dot" id="ledOut"></span><span id="txtOut">OFF</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-title">2. Tegangan Signal</div>
+        <div class="metric-value" id="valVolt">0.0 V</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-title">3. PLC Input (I0.0)</div>
+        <div class="metric-value" id="valPlcIn">0 (LOW)</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-title">4. PLC Output (Q0.0)</div>
+        <div class="metric-value" id="valPlcOut">0 (OFF)</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-title">5. Status Aktuator</div>
+        <div class="metric-value" id="valActState">STANDBY</div>
+      </div>
+    </div>
+
+    <div class="diag-banner" id="diagBanner">
+      Loop Siap: Pilih jenis aktuator (Silinder, Motor, Servo, Valve, atau Alarm) lalu gerakkan objek ke dekat sensor.
+    </div>
+  </div>
+</div>
+
+<script>
+  const state = {
+    sensor: 'inductive',
+    material: 'metal',
+    distance: 65,
+    actuator: 'cylinder',
+    outputType: 'PNP',
+    logic: 'NO',
+    program: 'direct',
+    fault: 'none',
+    autoMove: false,
+    autoDir: -1,
+    motorAngle: 0,
+    servoAngle: 0,
+    actuatorActive: false
+  };
+
+  const snMap = { inductive: 18, capacitive: 35, photoelectric: 100 };
+  const el = id => document.getElementById(id);
+
+  const actuatorMeta = {
+    cylinder: {
+      header: '3. OUTPUT: SILINDER PNEUMATIK',
+      coil: 'Solenoid Y1',
+      drvTitle: 'SOLENOID Y1',
+      drvSub: 'Valve 5/2',
+      energyOk: '6 Bar',
+      energyErr: '0 Bar!',
+      faultMsg: 'GANGGUAN PNEUMATIK (0 BAR): Loop elektrik normal, tetapi tekanan angin hilang sehingga silinder tidak maju.',
+      activeText: 'MAJU (EXTEND)',
+      idleText: 'MUNDUR'
+    },
+    motor: {
+      header: '3. OUTPUT: MOTOR AC / CONVEYOR',
+      coil: 'Contactor K1',
+      drvTitle: 'CONTACTOR K1',
+      drvSub: 'VFD / Inverter',
+      energyOk: '380V AC',
+      energyErr: 'TRIP!',
+      faultMsg: 'MOTOR OVERLOAD / VFD TRIP: Sinyal Q0.0 aktif, tetapi suplai daya 3-Phase motor terputus oleh thermal overload.',
+      activeText: 'RUN (1450 RPM)',
+      idleText: 'STOP (0 RPM)'
+    },
+    servo: {
+      header: '3. OUTPUT: SERVO MOTOR POSITIONING',
+      coil: 'Servo Trigger',
+      drvTitle: 'SERVO DRIVE',
+      drvSub: 'Pulse / Position',
+      energyOk: 'Encoder OK',
+      energyErr: 'ALM 09!',
+      faultMsg: 'SERVO DRIVE ALARM: Sinyal perintah dari PLC masuk, namun driver servo mengalami alarm daya/encoder.',
+      activeText: 'POSISI 90°',
+      idleText: 'HOME 0°'
+    },
+    valve: {
+      header: '3. OUTPUT: PROCESS CONTROL VALVE',
+      coil: 'Valve Coil V1',
+      drvTitle: 'ACTUATOR V1',
+      drvSub: 'Electro-Valve',
+      energyOk: '4 Bar / 24V',
+      energyErr: 'STUCK!',
+      faultMsg: 'VALVE MACET / HILANG TEKANAN: Perintah Q0.0 sudah menyala, tetapi katup proses gagal membuka aliran.',
+      activeText: 'OPEN (100%)',
+      idleText: 'CLOSED (0%)'
+    },
+    alarm: {
+      header: '3. OUTPUT: STACK LIGHT & BUZZER ALARM',
+      coil: 'Relay Alarm R1',
+      drvTitle: 'RELAY R1',
+      drvSub: 'Andon Tower',
+      energyOk: '24V DC',
+      energyErr: 'FUSE PUTUS',
+      faultMsg: 'FUSE LAMPU / BUZZER PUTUS: PLC Q0.0 sudah aktif, tetapi suplai daya ke menara lampu/buzzer terputus.',
+      activeText: 'ALARM ON!',
+      idleText: 'HIJAU AMAN'
+    }
+  };
+
+  function switchActuatorGraphics(type) {
+    ['gfxCylinder', 'gfxMotor', 'gfxServo', 'gfxValve', 'gfxAlarm'].forEach(gid => {
+      el(gid).style.display = 'none';
+    });
+    const map = {
+      cylinder: 'gfxCylinder',
+      motor: 'gfxMotor',
+      servo: 'gfxServo',
+      valve: 'gfxValve',
+      alarm: 'gfxAlarm'
+    };
+    el(map[type]).style.display = 'inline';
+  }
+
+  function updateLoop() {
+    const sn = snMap[state.sensor];
+    const meta = actuatorMeta[state.actuator];
+
+    el('distLabel').textContent = state.distance + ' mm';
+    el('svgDistText').textContent = `${state.distance} mm (Sn: ${sn} mm)`;
+
+    // Target visuals
+    const targetColors = { metal: '#475569', plastic: '#2563eb', liquid: '#0ea5e9' };
+    const targetNames = { metal: 'LOGAM', plastic: 'PLASTIK', liquid: 'CAIRAN' };
+    el('targetRect').setAttribute('fill', targetColors[state.material]);
+    el('targetText').textContent = targetNames[state.material];
+
+    const visualX = 140 + (state.distance / 150) * 110;
+    el('targetGroup').setAttribute('transform', `translate(${visualX}, 86)`);
+    el('distLine').setAttribute('x2', visualX);
+
+    // Sensor visuals
+    const sensorLabels = { inductive: 'INDUKTIF', capacitive: 'KAPASITIF', photoelectric: 'OPTIK' };
+    const sensorColors = { inductive: '#1e6091', capacitive: '#008080', photoelectric: '#f26419' };
+    el('sensorLabel').textContent = sensorLabels[state.sensor];
+    el('sensorHead').setAttribute('fill', sensorColors[state.sensor]);
+
+    if (state.sensor === 'photoelectric') {
+      el('sensingWave').setAttribute('opacity', '0');
+      el('lightBeam').setAttribute('opacity', '1');
+      el('lightBeam').setAttribute('x2', visualX);
+    } else {
+      el('sensingWave').setAttribute('opacity', '1');
+      el('lightBeam').setAttribute('opacity', '0');
+    }
+
+    el('dirtyOverlay').setAttribute('opacity', state.fault === 'dirty_lens' ? '0.88' : '0');
+    el('breakInMark').setAttribute('opacity', state.fault === 'wire_black' ? '1' : '0');
+    el('breakOutMark').setAttribute('opacity', state.fault === 'out_open' ? '1' : '0');
+    el('sensorWiringSummary').textContent = `3-Wire DC 24V • ${state.outputType} • ${state.logic}`;
+
+    // 1. Sensor Detection Physics
+    let materialOk = !(state.sensor === 'inductive' && state.material !== 'metal');
+    let detected = (state.distance <= sn) && materialOk;
+    if (state.fault === 'dirty_lens') detected = true;
+
+    let sensorActive = (state.logic === 'NO') ? detected : !detected;
+
+    el('svgLedOut').setAttribute('fill', sensorActive ? '#f59e0b' : '#94a3b8');
+    el('ledOut').className = sensorActive ? 'led-dot led-amber' : 'led-dot';
+    el('txtOut').textContent = sensorActive ? 'ON' : 'OFF';
+
+    // Voltage & PLC Input I0.0
+    let volt = 0.0;
+    let plcInputHigh = false;
+    if (state.outputType === 'PNP') {
+      volt = sensorActive ? 24.0 : 0.0;
+      plcInputHigh = sensorActive && (state.fault !== 'wire_black');
+    } else {
+      volt = sensorActive ? 0.2 : 24.0;
+      plcInputHigh = sensorActive && (state.fault !== 'wire_black');
+    }
+
+    el('meterMini').textContent = `Multimeter Kabel Hitam: ${volt.toFixed(1)} V DC`;
+    el('valVolt').textContent = volt.toFixed(1) + ' V';
+
+    if (plcInputHigh) {
+      el('plcInBox').setAttribute('fill', '#dcfce7');
+      el('plcInState').setAttribute('fill', '#16a34a');
+      el('plcInState').textContent = '1 (HIGH)';
+      el('valPlcIn').textContent = '1 (HIGH)';
+      el('valPlcIn').style.color = '#16a34a';
+      el('animInputLoop').setAttribute('points', '205,258 205,368 374,368 374,118');
+      el('animInputLoop').setAttribute('opacity', '1');
+      el('animInputLoop').setAttribute('class', 'current-flow');
+    } else {
+      el('plcInBox').setAttribute('fill', '#e2e8f0');
+      el('plcInState').setAttribute('fill', '#64748b');
+      el('plcInState').textContent = '0 (LOW)';
+      el('valPlcIn').textContent = '0 (LOW)';
+      el('valPlcIn').style.color = '#64748b';
+      el('animInputLoop').setAttribute('opacity', '0');
+    }
+
+    // 2. PLC Ladder Logic Evaluation
+    let plcOutputHigh = plcInputHigh;
+    el('ladContactType').textContent = state.program === 'direct' ? 'Normal Trigger' : 'Safety Interlock';
+    el('ladCoilLabel').textContent = meta.coil;
+
+    if (plcInputHigh) {
+      el('rungLeft').setAttribute('stroke', '#22c55e');
+      el('ladC1').setAttribute('stroke', '#22c55e');
+      el('ladC2').setAttribute('stroke', '#22c55e');
+      el('rungMid').setAttribute('stroke', '#22c55e');
+      el('ladCoil').setAttribute('stroke', '#22c55e');
+      el('rungRight').setAttribute('stroke', '#22c55e');
+    } else {
+      el('rungLeft').setAttribute('stroke', '#22c55e');
+      el('ladC1').setAttribute('stroke', '#94a3b8');
+      el('ladC2').setAttribute('stroke', '#94a3b8');
+      el('rungMid').setAttribute('stroke', '#64748b');
+      el('ladCoil').setAttribute('stroke', '#94a3b8');
+      el('rungRight').setAttribute('stroke', '#64748b');
+    }
+
+    if (plcOutputHigh) {
+      el('plcOutBox').setAttribute('fill', '#fef3c7');
+      el('plcOutState').setAttribute('fill', '#d97706');
+      el('plcOutState').textContent = '1 (ON)';
+      el('valPlcOut').textContent = '1 (ON)';
+      el('valPlcOut').style.color = '#d97706';
+    } else {
+      el('plcOutBox').setAttribute('fill', '#e2e8f0');
+      el('plcOutState').setAttribute('fill', '#64748b');
+      el('plcOutState').textContent = '0 (OFF)';
+      el('valPlcOut').textContent = '0 (OFF)';
+      el('valPlcOut').style.color = '#64748b';
+    }
+
+    // 3. Actuator Driver & Physical Motion
+    el('actHeaderTitle').textContent = meta.header;
+    el('driverTitle').textContent = meta.drvTitle;
+    el('driverSub').textContent = meta.drvSub;
+
+    let driverEnergized = plcOutputHigh && (state.fault !== 'out_open');
+    let energyOk = state.fault !== 'act_fault';
+    state.actuatorActive = driverEnergized && energyOk;
+
+    if (driverEnergized) {
+      el('animOutputLoop').setAttribute('points', '572,118 572,368 704,368 704,128');
+      el('animOutputLoop').setAttribute('opacity', '1');
+      el('animOutputLoop').setAttribute('class', 'current-flow');
+      el('driverBox').setAttribute('fill', '#f26419');
+      el('driverState').textContent = 'ON (24V)';
+    } else {
+      el('animOutputLoop').setAttribute('opacity', '0');
+      el('driverBox').setAttribute('fill', '#475569');
+      el('driverState').textContent = 'OFF (0V)';
+    }
+
+    el('energyBadge').textContent = energyOk ? meta.energyOk : meta.energyErr;
+    el('energyBadge').setAttribute('fill', energyOk ? '#008080' : '#dc2626');
+    el('driverLink').setAttribute('stroke', state.actuatorActive ? '#22c55e' : '#94a3b8');
+
+    // Update specific actuator visuals
+    if (state.actuator === 'cylinder') {
+      if (state.actuatorActive) {
+        el('pistonGroup').setAttribute('transform', 'translate(34, 0)');
+        el('cylStateTxt').textContent = 'POSISI: EXTEND (MAJU 50 mm)';
+        el('cylStateTxt').setAttribute('fill', '#16a34a');
+      } else {
+        el('pistonGroup').setAttribute('transform', 'translate(0, 0)');
+        el('cylStateTxt').textContent = 'POSISI: RETRACT (0 mm)';
+        el('cylStateTxt').setAttribute('fill', '#0f2942');
+      }
+    } else if (state.actuator === 'valve') {
+      if (state.actuatorActive) {
+        el('pipeFluid').setAttribute('fill', '#0ea5e9');
+        el('valveCap').setAttribute('fill', '#16a34a');
+        el('valveStateTxt').textContent = 'VALVE: OPEN (100% FLOW)';
+        el('valveStateTxt').setAttribute('fill', '#16a34a');
+      } else {
+        el('pipeFluid').setAttribute('fill', '#94a3b8');
+        el('valveCap').setAttribute('fill', '#dc2626');
+        el('valveStateTxt').textContent = 'VALVE: CLOSED (0% FLOW)';
+        el('valveStateTxt').setAttribute('fill', '#0f2942');
+      }
+    } else if (state.actuator === 'alarm') {
+      if (state.actuatorActive) {
+        el('towerRed').setAttribute('fill', '#ef4444');
+        el('towerGreen').setAttribute('fill', '#475569');
+        el('buzzerWaves').setAttribute('opacity', '1');
+        el('alarmStateTxt').textContent = 'ANDON: MERAH + BUZZER AKTIF!';
+        el('alarmStateTxt').setAttribute('fill', '#dc2626');
+      } else {
+        el('towerRed').setAttribute('fill', '#475569');
+        el('towerGreen').setAttribute('fill', '#22c55e');
+        el('buzzerWaves').setAttribute('opacity', '0');
+        el('alarmStateTxt').textContent = 'ANDON: HIJAU (NORMAL)';
+        el('alarmStateTxt').setAttribute('fill', '#16a34a');
+      }
+    }
+
+    // Status Card & Metrics
+    if (state.actuatorActive) {
+      el('valActState').textContent = meta.activeText;
+      el('valActState').style.color = '#16a34a';
+      el('actionCard').setAttribute('stroke', '#16a34a');
+      el('actionTitle').textContent = `${meta.drvTitle} AKTIF — ${meta.activeText}`;
+      el('actionTitle').setAttribute('fill', '#16a34a');
+      el('actionDesc').textContent = state.program === 'direct'
+        ? 'Objek terdeteksi sensor, PLC mengeksekusi aktuator bekerja'
+        : 'Kondisi interlock aman, aktuator diizinkan beroperasi';
+      el('actionFeedback').textContent = 'Status Loop: CLOSED & RUNNING';
+      el('actionFeedback').setAttribute('fill', '#16a34a');
+    } else {
+      el('valActState').textContent = meta.idleText;
+      el('valActState').style.color = '#64748b';
+      el('actionCard').setAttribute('stroke', '#cbd5e1');
+      el('actionTitle').textContent = state.program === 'safety' ? 'SAFETY TRIP — AKTUATOR BERHENTI!' : `STANDBY — ${meta.idleText}`;
+      el('actionTitle').setAttribute('fill', state.program === 'safety' ? '#dc2626' : '#64748b');
+      el('actionDesc').textContent = state.program === 'safety'
+        ? 'Sinyal safety terputus, PLC mematikan aktuator demi keselamatan'
+        : 'Menunggu pemicu sinyal dari sensor & PLC Output Q0.0';
+      el('actionFeedback').textContent = 'Status Loop: IDLE / SAFE STATE';
+      el('actionFeedback').setAttribute('fill', '#008080');
+    }
+
+    // Diagnostic Banner
+    const banner = el('diagBanner');
+    banner.className = 'diag-banner';
+    if (state.fault === 'wire_black') {
+      banner.classList.add('err');
+      banner.textContent = `PUTUS LOOP INPUT: LED Sensor aktif, tetapi kabel sinyal hitam putus sehingga PLC I0.0 = 0 dan ${meta.drvTitle} tidak bekerja.`;
+    } else if (state.fault === 'dirty_lens') {
+      banner.classList.add('warn');
+      banner.textContent = `STUCK ON (LENSA KOTOR): Sensor terus mengirim sinyal ON meski objek jauh, memicu ${meta.drvTitle} aktif terus-menerus.`;
+    } else if (state.fault === 'out_open') {
+      banner.classList.add('err');
+      banner.textContent = `PUTUS LOOP OUTPUT: Sensor dan PLC Q0.0 sudah aktif (1), tetapi kabel menuju ${meta.drvTitle} putus.`;
+    } else if (state.fault === 'act_fault') {
+      banner.classList.add('warn');
+      banner.textContent = meta.faultMsg;
+    } else if (!materialOk && state.distance <= sn) {
+      banner.classList.add('warn');
+      banner.textContent = 'MATERIAL TIDAK TERDETEKSI: Sensor Induktif tidak bereaksi terhadap plastik/cairan. Loop kontrol tidak terpicu.';
+    } else if (state.actuatorActive) {
+      banner.textContent = `1 LOOP AKTIF LENGKAP: Objek (${state.distance} mm) ➔ Sensor ON ➔ PLC I0.0=1 ➔ Q0.0=1 ➔ ${meta.drvTitle} ON ➔ ${meta.activeText}!`;
+    } else {
+      banner.textContent = `LOOP STANDBY: Jarak objek ${state.distance} mm (di luar Sn ${sn} mm). Aktuator pada kondisi ${meta.idleText}.`;
+    }
+  }
+
+  // Continuous animation loop for Motor rotation & Servo smooth sweep
+  setInterval(() => {
+    if (state.actuator === 'motor') {
+      if (state.actuatorActive) {
+        state.motorAngle = (state.motorAngle + 18) % 360;
+        el('motorRotor').setAttribute('transform', `translate(914, 91) rotate(${state.motorAngle})`);
+        el('motorRpmTxt').textContent = 'KECEPATAN: 1450 RPM (RUNNING)';
+        el('motorRpmTxt').setAttribute('fill', '#16a34a');
+      } else {
+        el('motorRpmTxt').textContent = 'KECEPATAN: 0 RPM (STOP)';
+        el('motorRpmTxt').setAttribute('fill', '#0f2942');
+      }
+    } else if (state.actuator === 'servo') {
+      const targetDeg = state.actuatorActive ? 90 : 0;
+      if (state.servoAngle < targetDeg) state.servoAngle = Math.min(targetDeg, state.servoAngle + 6);
+      if (state.servoAngle > targetDeg) state.servoAngle = Math.max(targetDeg, state.servoAngle - 6);
+      el('servoArm').setAttribute('transform', `rotate(${state.servoAngle})`);
+      el('servoDegTxt').textContent = `SUDUT SERVO: ${state.servoAngle.toFixed(1)}° (${state.servoAngle === 90 ? 'TARGET' : 'HOME'})`;
+      el('servoDegTxt').setAttribute('fill', state.servoAngle > 0 ? '#7c3aed' : '#0f2942');
+    }
+  }, 40);
+
+  // Event Listeners
+  el('sensorType').addEventListener('change', e => { state.sensor = e.target.value; updateLoop(); });
+  el('targetMaterial').addEventListener('change', e => { state.material = e.target.value; updateLoop(); });
+  el('distanceSlider').addEventListener('input', e => { state.distance = parseInt(e.target.value, 10); updateLoop(); });
+  el('actuatorType').addEventListener('change', e => {
+    state.actuator = e.target.value;
+    switchActuatorGraphics(state.actuator);
+    updateLoop();
+  });
+  el('plcProgram').addEventListener('change', e => {
+    state.program = e.target.value;
+    if (state.program === 'safety') {
+      state.logic = 'NC';
+      el('btnNC').classList.add('active-orange');
+      el('btnNO').classList.remove('active-orange');
+    } else {
+      state.logic = 'NO';
+      el('btnNO').classList.add('active-orange');
+      el('btnNC').classList.remove('active-orange');
+    }
+    updateLoop();
+  });
+  el('faultMode').addEventListener('change', e => { state.fault = e.target.value; updateLoop(); });
+
+  el('btnPNP').addEventListener('click', () => {
+    state.outputType = 'PNP';
+    el('btnPNP').classList.add('active');
+    el('btnNPN').classList.remove('active');
+    updateLoop();
+  });
+  el('btnNPN').addEventListener('click', () => {
+    state.outputType = 'NPN';
+    el('btnNPN').classList.add('active');
+    el('btnPNP').classList.remove('active');
+    updateLoop();
+  });
+
+  el('btnNO').addEventListener('click', () => {
+    state.logic = 'NO';
+    el('btnNO').classList.add('active-orange');
+    el('btnNC').classList.remove('active-orange');
+    updateLoop();
+  });
+  el('btnNC').addEventListener('click', () => {
+    state.logic = 'NC';
+    el('btnNC').classList.add('active-orange');
+    el('btnNO').classList.remove('active-orange');
+    updateLoop();
+  });
+
+  setInterval(() => {
+    if (!state.autoMove) return;
+    state.distance += state.autoDir * 2;
+    if (state.distance <= 5) { state.distance = 5; state.autoDir = 1; }
+    if (state.distance >= 145) { state.distance = 145; state.autoDir = -1; }
+    el('distanceSlider').value = state.distance;
+    updateLoop();
+  }, 50);
+
+  el('autoMoveBtn').addEventListener('click', () => {
+    state.autoMove = !state.autoMove;
+    const btn = el('autoMoveBtn');
+    if (state.autoMove) {
+      btn.textContent = '⏸ Hentikan Objek Otomatis';
+      btn.classList.add('running');
+    } else {
+      btn.textContent = '▶ Jalankan Objek Otomatis';
+      btn.classList.remove('running');
+    }
+  });
+
+  switchActuatorGraphics('cylinder');
+  updateLoop();
+</script>
+</body>
+</html>
